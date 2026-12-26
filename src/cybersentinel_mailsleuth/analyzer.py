@@ -3,6 +3,7 @@
 import hashlib
 import ipaddress
 import re
+from pathlib import PurePosixPath
 from email.message import EmailMessage
 from email.utils import parseaddr
 from html.parser import HTMLParser
@@ -22,6 +23,14 @@ _AUTH_PATTERN = re.compile(
 )
 _SHORTENERS = {
     "bit.ly", "t.co", "tinyurl.com", "goo.gl", "ow.ly", "is.gd", "buff.ly"
+}
+_HIGH_RISK_EXTENSIONS = {
+    ".exe", ".dll", ".scr", ".com", ".pif", ".js", ".jse", ".vbs",
+    ".vbe", ".wsf", ".hta", ".bat", ".cmd", ".ps1", ".lnk", ".msi",
+    ".jar", ".reg",
+}
+_MEDIUM_RISK_EXTENSIONS = {
+    ".docm", ".xlsm", ".pptm", ".iso", ".img", ".zip", ".rar", ".7z",
 }
 _MAX_ATTACHMENTS = 100
 _MAX_MIME_PARTS = 500
@@ -95,6 +104,9 @@ def _extract_urls(message: EmailMessage) -> list[URLIndicator]:
                     has_ip_literal=has_ip,
                     has_userinfo=parsed.username is not None or parsed.password is not None,
                     is_shortener=(host or "").lower() in _SHORTENERS,
+                    is_idn=bool(
+                        host and host.encode("idna").decode("ascii").lower() != host.lower()
+                    ),
                 )
             except ValueError:
                 continue
@@ -113,12 +125,21 @@ def _extract_attachments(message: EmailMessage) -> list[AttachmentIndicator]:
         if not filename and part.get_content_disposition() != "attachment":
             continue
         payload = part.get_payload(decode=True) or b""
+        safe_name = (filename or "unnamed-attachment").replace("\\", "/")
+        extension = PurePosixPath(safe_name).suffix.lower()
+        risk = (
+            "high" if extension in _HIGH_RISK_EXTENSIONS
+            else "medium" if extension in _MEDIUM_RISK_EXTENSIONS
+            else "low"
+        )
         attachments.append(
             AttachmentIndicator(
                 filename=filename or "unnamed-attachment",
                 content_type=part.get_content_type(),
                 size_bytes=len(payload),
                 sha256=hashlib.sha256(payload).hexdigest(),
+                extension=extension,
+                risk=risk,
             )
         )
     return attachments
@@ -145,6 +166,7 @@ def analyze_email(message: EmailMessage, source_file: str = "<memory>") -> Email
     return_path = str(message.get("Return-Path", ""))
     sender_domain = _address_domain(sender)
     reply_domain = _address_domain(reply_to)
+    return_domain = _address_domain(return_path)
     claims = _authentication_claims(message)
     urls = _extract_urls(message)
     attachments = _extract_attachments(message)
@@ -157,6 +179,16 @@ def analyze_email(message: EmailMessage, source_file: str = "<memory>") -> Email
             "medium",
             "From and Reply-To domains differ",
             f"From uses {sender_domain}, while Reply-To uses {reply_domain}.",
+        )
+
+    if sender_domain and return_domain and sender_domain != return_domain:
+        _add_finding(
+            findings,
+            "return-path-domain-mismatch",
+            "low",
+            "From and Return-Path domains differ",
+            "The envelope sender domain differs from the visible From domain. "
+            "This can be legitimate for mailing services and should be reviewed in context.",
         )
 
     for method, results in claims.items():
@@ -199,6 +231,11 @@ def analyze_email(message: EmailMessage, source_file: str = "<memory>") -> Email
                 findings, "url-ip-literal", "medium", "URL uses an IP address",
                 f"The URL uses the IP literal {url.host}.",
             )
+        if url.is_idn:
+            _add_finding(
+                findings, "url-idn-host", "medium", "URL uses an internationalized domain",
+                f"The URL host {url.host} contains non-ASCII characters.",
+            )
         if url.is_shortener:
             _add_finding(
                 findings, "url-shortener", "medium", "URL uses a link shortener",
@@ -215,6 +252,25 @@ def analyze_email(message: EmailMessage, source_file: str = "<memory>") -> Email
             findings, "attachments-present", "info", "Attachments present",
             f"Inventoried {len(attachments)} attachment(s); content was hashed but not executed.",
         )
+    for attachment in attachments:
+        if attachment.risk == "high":
+            _add_finding(
+                findings,
+                "high-risk-attachment-extension",
+                "high",
+                "Potentially executable attachment type",
+                f"{attachment.filename} uses the high-risk extension {attachment.extension}. "
+                "The attachment was not opened or executed.",
+            )
+        elif attachment.risk == "medium":
+            _add_finding(
+                findings,
+                "review-attachment-extension",
+                "medium",
+                "Attachment type requires review",
+                f"{attachment.filename} uses the extension {attachment.extension}, "
+                "which can contain macros or packaged content.",
+            )
 
     weights = {"critical": 25, "high": 20, "medium": 10, "low": 5, "info": 0}
     score = min(100, sum(weights[item.severity] for item in findings))
