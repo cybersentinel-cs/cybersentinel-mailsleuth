@@ -74,8 +74,14 @@ def _extract_urls(message: EmailMessage) -> list[URLIndicator]:
         try:
             content = part.get_content()
         except (LookupError, UnicodeError, ValueError):
-            payload = part.get_payload(decode=True) or b""
-            content = payload.decode(part.get_content_charset() or "utf-8", errors="replace")
+            payload = part.get_payload(decode=True)
+            if payload is None:
+                raw_payload = part.get_payload()
+                content = raw_payload if isinstance(raw_payload, str) else ""
+            else:
+                content = payload.decode(
+                    part.get_content_charset() or "utf-8", errors="replace"
+                )
         if not isinstance(content, str):
             continue
         candidates = _URL_PATTERN.findall(content)
