@@ -7,7 +7,7 @@ from pathlib import Path
 
 from cybersentinel_mailsleuth import __version__
 from cybersentinel_mailsleuth.analyzer import analyze_email
-from cybersentinel_mailsleuth.parser import EmailParseError, parse_email
+from cybersentinel_mailsleuth.parser import MAX_MESSAGE_BYTES, EmailParseError, parse_email
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -26,7 +26,8 @@ def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
     try:
-        raw = args.email_file.read_bytes()
+        with args.email_file.open("rb") as handle:
+            raw = handle.read(MAX_MESSAGE_BYTES + 1)
     except OSError as exc:
         print(f"Error reading email sample: {exc}", file=sys.stderr)
         return 1
