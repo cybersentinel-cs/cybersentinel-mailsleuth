@@ -72,7 +72,11 @@ def _extract_urls(message: EmailMessage) -> list[URLIndicator]:
         if part.get_content_type() not in {"text/plain", "text/html"}:
             continue
         try:
-            content = part.get_content()
+            raw_payload = part.get_payload(decode=True)
+            if raw_payload is not None and part.get_content_charset() is None:
+                content = raw_payload.decode("utf-8", errors="replace")
+            else:
+                content = part.get_content()
         except (LookupError, UnicodeError, ValueError):
             payload = part.get_payload(decode=True)
             if payload is None:
@@ -97,12 +101,18 @@ def _extract_urls(message: EmailMessage) -> list[URLIndicator]:
                 parsed = urlsplit(url)
                 host = parsed.hostname
                 has_ip = False
+                is_idn = False
                 if host:
                     try:
                         ipaddress.ip_address(host)
                         has_ip = True
                     except ValueError:
                         pass
+                    try:
+                        ascii_host = host.encode("idna").decode("ascii")
+                        is_idn = ascii_host.lower() != host.lower()
+                    except UnicodeError:
+                        is_idn = True
                 indicator = URLIndicator(
                     url=url,
                     host=host.lower() if host else None,
@@ -110,9 +120,7 @@ def _extract_urls(message: EmailMessage) -> list[URLIndicator]:
                     has_ip_literal=has_ip,
                     has_userinfo=parsed.username is not None or parsed.password is not None,
                     is_shortener=(host or "").lower() in _SHORTENERS,
-                    is_idn=bool(
-                        host and host.encode("idna").decode("ascii").lower() != host.lower()
-                    ),
+                    is_idn=is_idn,
                 )
             except ValueError:
                 continue
