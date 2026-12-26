@@ -3,10 +3,10 @@
 import hashlib
 import ipaddress
 import re
-from pathlib import PurePosixPath
 from email.message import EmailMessage
 from email.utils import parseaddr
 from html.parser import HTMLParser
+from pathlib import PurePosixPath
 from urllib.parse import urlsplit
 
 from cybersentinel_mailsleuth.models import (
