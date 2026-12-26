@@ -106,3 +106,66 @@ def test_duplicate_urls_are_deduplicated():
     )
     report = analyze_email(message)
     assert len(report.urls) == 1
+
+
+
+def test_detect_return_path_domain_mismatch_as_low_severity():
+    message = make_message(
+        "From: sender@example.com\n"
+        "Return-Path: <bounce@mailer.test>\n\nHello"
+    )
+    report = analyze_email(message)
+    finding = next(
+        item for item in report.findings
+        if item.code == "return-path-domain-mismatch"
+    )
+    assert finding.severity == "low"
+
+
+def test_flag_high_risk_attachment_extension():
+    message = make_message(
+        "From: sender@example.com\n"
+        "MIME-Version: 1.0\n"
+        "Content-Type: multipart/mixed; boundary=x\n"
+        "\n--x\nContent-Type: text/plain\n\nSee attached.\n"
+        "--x\nContent-Type: application/octet-stream\n"
+        'Content-Disposition: attachment; filename="invoice.exe"\n'
+        "Content-Transfer-Encoding: base64\n\n"
+        "aGVsbG8=\n--x--\n"
+    )
+    report = analyze_email(message)
+    assert report.attachments[0].extension == ".exe"
+    assert report.attachments[0].risk == "high"
+    assert any(
+        item.code == "high-risk-attachment-extension"
+        for item in report.findings
+    )
+
+
+def test_flag_macro_enabled_document_for_review():
+    message = make_message(
+        "From: sender@example.com\n"
+        "MIME-Version: 1.0\n"
+        "Content-Type: multipart/mixed; boundary=x\n"
+        "\n--x\nContent-Type: text/plain\n\nSee attached.\n"
+        "--x\nContent-Type: application/octet-stream\n"
+        'Content-Disposition: attachment; filename="report.docm"\n'
+        "Content-Transfer-Encoding: base64\n\n"
+        "aGVsbG8=\n--x--\n"
+    )
+    report = analyze_email(message)
+    assert report.attachments[0].risk == "medium"
+    assert any(
+        item.code == "review-attachment-extension"
+        for item in report.findings
+    )
+
+
+def test_detect_internationalized_domain_in_url():
+    message = make_message(
+        "From: sender@example.com\n\n"
+        "https://раураl.example/login"
+    )
+    report = analyze_email(message)
+    assert report.urls[0].is_idn
+    assert any(item.code == "url-idn-host" for item in report.findings)
