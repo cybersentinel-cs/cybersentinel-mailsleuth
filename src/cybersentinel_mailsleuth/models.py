@@ -24,6 +24,7 @@ class URLIndicator:
     has_ip_literal: bool = False
     has_userinfo: bool = False
     is_shortener: bool = False
+    is_idn: bool = False
 
 
 @dataclass
@@ -34,6 +35,8 @@ class AttachmentIndicator:
     content_type: str
     size_bytes: int
     sha256: str
+    extension: str = ""
+    risk: str = "low"
 
 
 @dataclass
