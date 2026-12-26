@@ -7,7 +7,9 @@
 - Parse RFC 5322 email messages from `.eml` files.
 - Review sender, reply-to, return-path, subject, and routing headers.
 - Extract URLs from plain-text and HTML message bodies without opening them.
-- Inventory attachments with content type, size, and SHA-256 hashes.
+- Inventory attachments with content type, size, SHA-256 hashes, and extension-based review indicators.
+- Compare visible From and envelope Return-Path domains.
+- Flag internationalized-domain URLs and potentially executable attachment extensions.
 - Review SPF, DKIM, and DMARC claims in Authentication-Results headers.
 - Produce explainable findings and a heuristic risk score.
 - Export structured JSON reports.
@@ -43,6 +45,7 @@ cs-mailsleuth suspicious-message.eml --output analysis.json
 - The tool reports observable indicators, not a definitive phishing verdict.
 - URL extraction is static; URLs are never fetched.
 - Attachment hashes identify content but do not establish whether a file is malicious.
+- Attachment extension labels are triage hints only; the tool does not inspect file contents or determine actual executability.
 - Authentication results are parsed as claims from the message headers and may be forged.
 
 Only analyze email samples you are authorized to handle. Follow your organization's evidence-handling, privacy, and retention procedures.
