@@ -1,0 +1,108 @@
+from email import policy
+from email.message import EmailMessage
+from email.parser import BytesParser
+
+from cybersentinel_mailsleuth.analyzer import analyze_email
+
+
+def make_message(raw: str) -> EmailMessage:
+    return BytesParser(policy=policy.default).parsebytes(raw.encode())
+
+
+def test_analyze_headers_and_reply_to_mismatch():
+    message = make_message(
+        "From: Billing <billing@example.com>\n"
+        "Reply-To: help@attacker.test\n"
+        "Return-Path: <bounce@example.com>\n"
+        "Subject: Invoice\n"
+        "Message-ID: <abc@example.com>\n"
+        "Received: from mx.example.com\n"
+        "\nPlease review."
+    )
+    report = analyze_email(message, "invoice.eml")
+    assert report.sender_domain == "example.com"
+    assert report.received_count == 1
+    assert report.source_file == "invoice.eml"
+    assert any(item.code == "reply-to-domain-mismatch" for item in report.findings)
+
+
+def test_extract_urls_from_plain_text_and_html():
+    message = make_message(
+        "From: sender@example.com\n"
+        "Subject: Links\n"
+        "MIME-Version: 1.0\n"
+        "Content-Type: multipart/alternative; boundary=x\n"
+        "\n--x\nContent-Type: text/plain; charset=utf-8\n\n"
+        "Visit https://example.test/path.\n"
+        "--x\nContent-Type: text/html; charset=utf-8\n\n"
+        '<a href="https://bit.ly/example">click</a>'
+        "--x--\n"
+    )
+    report = analyze_email(message)
+    assert {item.host for item in report.urls} == {"example.test", "bit.ly"}
+    assert any(item.code == "url-shortener" for item in report.findings)
+
+
+def test_detect_url_ip_literal_and_userinfo():
+    message = make_message(
+        "From: sender@example.com\nSubject: URL\n\n"
+        "https://user:pass@192.0.2.10/login"
+    )
+    report = analyze_email(message)
+    assert report.urls[0].has_ip_literal
+    assert report.urls[0].has_userinfo
+    codes = {item.code for item in report.findings}
+    assert "url-ip-literal" in codes
+    assert "url-userinfo" in codes
+
+
+def test_hash_attachment_without_executing_it():
+    message = make_message(
+        "From: sender@example.com\n"
+        "Subject: File\n"
+        "MIME-Version: 1.0\n"
+        "Content-Type: multipart/mixed; boundary=x\n"
+        "\n--x\nContent-Type: text/plain\n\nSee attached.\n"
+        "--x\nContent-Type: application/octet-stream\n"
+        'Content-Disposition: attachment; filename="sample.bin"\n'
+        "Content-Transfer-Encoding: base64\n\n"
+        "aGVsbG8=\n--x--\n"
+    )
+    report = analyze_email(message)
+    assert len(report.attachments) == 1
+    assert report.attachments[0].filename == "sample.bin"
+    assert report.attachments[0].size_bytes == 5
+    assert report.attachments[0].sha256 == (
+        "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+    )
+
+
+def test_parse_authentication_results_as_untrusted_claims():
+    message = make_message(
+        "From: sender@example.com\n"
+        "Authentication-Results: mx.example; spf=fail; dkim=pass; dmarc=fail\n"
+        "\nMessage"
+    )
+    report = analyze_email(message)
+    assert report.authentication_claims["spf"] == ["fail"]
+    assert report.authentication_claims["dkim"] == ["pass"]
+    assert report.authentication_claims["dmarc"] == ["fail"]
+    assert report.risk_level in {"medium", "high", "critical"}
+    assert any(item.code == "spf-authentication-failure" for item in report.findings)
+
+
+def test_missing_authentication_results_is_reported():
+    report = analyze_email(make_message("From: sender@example.com\n\nHello"))
+    assert any(
+        item.code == "authentication-results-missing"
+        for item in report.findings
+    )
+
+
+def test_duplicate_urls_are_deduplicated():
+    message = make_message(
+        "From: sender@example.com\n\n"
+        "https://example.test https://example.test"
+    )
+    report = analyze_email(message)
+    assert len(report.urls) == 1
