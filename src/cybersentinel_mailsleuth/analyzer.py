@@ -90,7 +90,7 @@ def _extract_urls(message: EmailMessage) -> list[URLIndicator]:
             parser.feed(content)
             candidates.extend(parser.links)
         for candidate in candidates:
-            url = candidate.rstrip(".,;:!?)\]}")
+            url = candidate.rstrip(".,;:!?)]}")
             if not url.lower().startswith(("http://", "https://")):
                 continue
             try:
