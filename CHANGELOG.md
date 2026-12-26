@@ -11,3 +11,4 @@ All notable changes to CyberSentinel MailSleuth are documented here.
 - Attachment metadata inventory and SHA-256 hashing.
 - Untrusted SPF, DKIM, and DMARC Authentication-Results claim parsing.
 - Explainable findings, heuristic risk scoring, JSON reports, and CI.
+- Extension-based attachment triage, Return-Path comparison, and IDN URL indicators.
