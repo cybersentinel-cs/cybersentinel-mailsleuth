@@ -1,6 +1,7 @@
 """Offline email indicator extraction and explainable triage."""
 
 import hashlib
+from itertools import islice
 import ipaddress
 import re
 from email.message import EmailMessage, Message
@@ -68,7 +69,8 @@ def _walk_mime(message: EmailMessage) -> tuple[list[tuple[Message, int]], bool]:
         part, depth = pending.pop()
         parts.append((part, depth))
         if part.is_multipart():
-            children = list(part.iter_parts())
+            remaining = _MAX_MIME_PARTS - len(parts) + 1
+            children = list(islice(part.iter_parts(), remaining))
             pending.extend((child, depth + 1) for child in reversed(children))
     return parts, bool(pending)
 
