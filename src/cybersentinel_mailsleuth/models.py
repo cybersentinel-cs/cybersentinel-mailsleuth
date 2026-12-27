@@ -72,8 +72,72 @@ class EmailAnalysisReport:
     version: str = "0.1.0"
 
     def to_dict(self) -> dict:
-        """Convert the report into the CyberSentinel common report envelope."""
+        """Return the existing MailSleuth report format for backward compatibility."""
         payload = asdict(self)
         payload["report_schema_version"] = "1.0"
         payload["report_type"] = "email_analysis"
+        return payload
+
+    def to_integration_dict(self, case_id: str | None = None) -> dict:
+        """Return a normalized suite report while preserving the native report in data."""
+        if case_id is not None:
+            if (
+                not isinstance(case_id, str)
+                or not case_id.strip()
+                or len(case_id) > 128
+                or any(ord(character) < 32 for character in case_id)
+            ):
+                raise ValueError("Case ID must be 1-128 printable characters.")
+
+        severity_map = {
+            "informational": "info",
+            "info": "info",
+            "low": "low",
+            "medium": "medium",
+            "moderate": "medium",
+            "high": "high",
+            "critical": "critical",
+        }
+        normalized_findings = [
+            {
+                "rule_id": item.code,
+                "title": item.title,
+                "description": item.detail,
+                "severity": severity_map.get(item.severity.lower(), "unknown"),
+            }
+            for item in self.findings
+        ]
+        observables = [
+            {"type": "domain", "value": item.host}
+            for item in self.urls
+            if item.host
+        ]
+        observables.extend(
+            {"type": "file_hash", "value": item.sha256}
+            for item in self.attachments
+            if item.sha256
+        )
+        payload = {
+            "schema_version": "1.0",
+            "report_type": "email_analysis",
+            "tool": self.tool,
+            "tool_version": self.version,
+            "generated_at": self.generated_at,
+            "summary": {
+                "risk_score": self.risk_score,
+                "risk_level": self.risk_level,
+                "finding_count": len(normalized_findings),
+                "url_count": len(self.urls),
+                "attachment_count": len(self.attachments),
+            },
+            "findings": normalized_findings,
+            "provenance": {
+                "execution_mode": "offline",
+                "source_name": self.source_file,
+            },
+            "observables": observables,
+            "data": self.to_dict(),
+        }
+        if case_id is not None:
+            payload["case_id"] = case_id
         return payload
