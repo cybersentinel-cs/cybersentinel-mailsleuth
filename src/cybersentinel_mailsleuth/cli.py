@@ -54,19 +54,19 @@ def main() -> int:
     report = analyze_email(message, source_file=args.email_file.name)
     if args.output:
         try:
-            rendered = json.dumps(report.to_dict(), indent=2, ensure_ascii=False) + "\\n"
+            rendered = json.dumps(report.to_dict(), indent=2, ensure_ascii=False) + "\n"
             args.output.write_text(rendered, encoding="utf-8")
         except OSError as exc:
             print(f"Error writing report: {exc}", file=sys.stderr)
             return 1
     elif not args.integration_output:
-        rendered = json.dumps(report.to_dict(), indent=2, ensure_ascii=False) + "\\n"
+        rendered = json.dumps(report.to_dict(), indent=2, ensure_ascii=False) + "\n"
         sys.stdout.write(rendered)
 
     if args.integration_output:
         try:
             integration = report.to_integration_dict(case_id=args.case_id)
-            rendered = json.dumps(integration, indent=2, ensure_ascii=False) + "\\n"
+            rendered = json.dumps(integration, indent=2, ensure_ascii=False) + "\n"
             args.integration_output.write_text(rendered, encoding="utf-8")
         except (OSError, ValueError) as exc:
             print(f"Error writing integration report: {exc}", file=sys.stderr)
