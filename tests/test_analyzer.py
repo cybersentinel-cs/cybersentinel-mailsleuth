@@ -224,7 +224,7 @@ def test_report_mime_part_limit_when_structure_is_truncated(monkeypatch):
 
 def test_detect_defanged_urls_without_rewriting_reported_value():
     message = make_message(
-        "From: sender@example.com\\nSubject: IOC\\n\\n"
+        "From: sender@example.com\nSubject: IOC\n\n"
         "hxxps://malicious[.]example/login and http://evil(.)test/path"
     )
     report = analyze_email(message)
@@ -237,9 +237,9 @@ def test_detect_defanged_urls_without_rewriting_reported_value():
 
 def test_detect_defanged_url_in_html_href():
     message = make_message(
-        "From: sender@example.com\\n"
-        "MIME-Version: 1.0\\n"
-        "Content-Type: text/html; charset=utf-8\\n\\n"
+        "From: sender@example.com\n"
+        "MIME-Version: 1.0\n"
+        "Content-Type: text/html; charset=utf-8\n\n"
         '<a href="hxxp://phish{.}example/login">Review</a>'
     )
     report = analyze_email(message)
