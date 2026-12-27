@@ -248,7 +248,7 @@ def test_detect_defanged_url_in_html_href():
 
 
 def test_report_uses_common_cybersentinel_envelope():
-    report = analyze_email(make_message("From: analyst@example.test\\n\\nHello"))
+    report = analyze_email(make_message("From: analyst@example.test\n\nHello"))
     payload = report.to_dict()
     assert payload["report_schema_version"] == "1.0"
     assert payload["report_type"] == "email_analysis"
@@ -259,7 +259,7 @@ def test_report_uses_common_cybersentinel_envelope():
 def test_integration_report_normalizes_findings_and_observables():
     report = analyze_email(
         make_message(
-            "From: sender@example.test\\nSubject: Review\\n\\n"
+            "From: sender@example.test\nSubject: Review\n\n"
             "Visit https://suspicious.example.test/login"
         )
     )
@@ -277,6 +277,6 @@ def test_integration_report_normalizes_findings_and_observables():
 def test_integration_report_rejects_invalid_case_id():
     import pytest
 
-    report = analyze_email(make_message("From: sender@example.test\\n\\nHello"))
+    report = analyze_email(make_message("From: sender@example.test\n\nHello"))
     with pytest.raises(ValueError, match="Case ID"):
         report.to_integration_dict(case_id="  ")
