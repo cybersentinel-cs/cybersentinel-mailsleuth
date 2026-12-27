@@ -2,6 +2,13 @@
 
 All notable changes to CyberSentinel MailSleuth are documented here.
 
+## [Unreleased]
+
+### Added
+- Duplicate critical-header detection and MIME parser-defect reporting.
+- Bounded MIME tree traversal with part count, nesting depth, and truncation indicators.
+- Nested attachment detection and MIME depth metadata for attachment records.
+
 ## [0.1.0] - 2026-12-26
 
 ### Added
