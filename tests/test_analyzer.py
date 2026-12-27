@@ -220,3 +220,28 @@ def test_report_mime_part_limit_when_structure_is_truncated(monkeypatch):
     assert report.mime_part_limit_reached is True
     assert report.mime_part_count == 2
     assert any(item.code == "mime-part-limit-reached" for item in report.findings)
+
+
+def test_detect_defanged_urls_without_rewriting_reported_value():
+    message = make_message(
+        "From: sender@example.com\\nSubject: IOC\\n\\n"
+        "hxxps://malicious[.]example/login and http://evil(.)test/path"
+    )
+    report = analyze_email(message)
+    assert len(report.urls) == 2
+    assert all(item.is_defanged for item in report.urls)
+    assert {item.host for item in report.urls} == {"malicious.example", "evil.test"}
+    assert any(item.url.startswith("hxxp") for item in report.urls)
+    assert any(item.code == "defanged-url-present" for item in report.findings)
+
+
+def test_detect_defanged_url_in_html_href():
+    message = make_message(
+        "From: sender@example.com\\n"
+        "MIME-Version: 1.0\\n"
+        "Content-Type: text/html; charset=utf-8\\n\\n"
+        '<a href="hxxp://phish{.}example/login">Review</a>'
+    )
+    report = analyze_email(message)
+    assert report.urls[0].is_defanged
+    assert report.urls[0].host == "phish.example"
