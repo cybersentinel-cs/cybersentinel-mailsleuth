@@ -169,3 +169,54 @@ def test_detect_internationalized_domain_in_url():
     report = analyze_email(message)
     assert report.urls[0].is_idn
     assert any(item.code == "url-idn-host" for item in report.findings)
+
+
+
+def test_detect_duplicate_critical_headers():
+    message = make_message(
+        "From: first@example.com\n"
+        "From: second@example.com\n"
+        "Subject: Duplicate sender\n\nBody"
+    )
+    report = analyze_email(message)
+    assert "from" in report.duplicate_headers
+    assert any(item.code == "duplicate-critical-header" for item in report.findings)
+
+
+def test_detect_nested_mime_attachment_and_record_depth():
+    message = make_message(
+        "From: sender@example.com\n"
+        "MIME-Version: 1.0\n"
+        "Content-Type: multipart/mixed; boundary=outer\n\n"
+        "--outer\n"
+        "Content-Type: multipart/related; boundary=inner\n\n"
+        "--inner\nContent-Type: text/plain\n\nNested body\n"
+        "--inner\n"
+        "Content-Type: application/octet-stream\n"
+        'Content-Disposition: attachment; filename="nested.exe"\n'
+        "Content-Transfer-Encoding: base64\n\naGVsbG8=\n"
+        "--inner--\n--outer--\n"
+    )
+    report = analyze_email(message)
+    assert report.mime_part_count >= 4
+    assert report.max_mime_depth >= 2
+    assert report.attachments[0].mime_depth >= 2
+    assert any(item.code == "nested-attachment" for item in report.findings)
+
+
+def test_report_mime_part_limit_when_structure_is_truncated(monkeypatch):
+    import cybersentinel_mailsleuth.analyzer as analyzer
+
+    monkeypatch.setattr(analyzer, "_MAX_MIME_PARTS", 2)
+    message = make_message(
+        "From: sender@example.com\n"
+        "MIME-Version: 1.0\n"
+        "Content-Type: multipart/mixed; boundary=x\n\n"
+        "--x\nContent-Type: text/plain\n\nOne\n"
+        "--x\nContent-Type: text/plain\n\nTwo\n"
+        "--x--\n"
+    )
+    report = analyze_email(message)
+    assert report.mime_part_limit_reached is True
+    assert report.mime_part_count == 2
+    assert any(item.code == "mime-part-limit-reached" for item in report.findings)
