@@ -17,7 +17,16 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="Analyze only email samples you are authorized to handle.",
     )
     parser.add_argument("email_file", type=Path, help="Path to an RFC 5322 .eml file.")
-    parser.add_argument("--output", type=Path, help="Write JSON analysis to this file.")
+    parser.add_argument("--output", type=Path, help="Write the native JSON analysis to this file.")
+    parser.add_argument(
+        "--integration-output",
+        type=Path,
+        help="Write a normalized CyberSentinel suite integration report.",
+    )
+    parser.add_argument(
+        "--case-id",
+        help="Attach an analyst-assigned case ID to the integration report.",
+    )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return parser
 
