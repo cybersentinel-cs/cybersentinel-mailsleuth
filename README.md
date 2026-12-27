@@ -11,7 +11,7 @@
 - Compare visible From and envelope Return-Path domains.
 - Flag internationalized-domain URLs and potentially executable attachment extensions.
 - Review SPF, DKIM, and DMARC claims in Authentication-Results headers.
-- Produce explainable findings and a heuristic risk score.
+- Detect duplicate critical headers, parser defects, nested MIME attachments, and truncated MIME structures.\n- Record MIME part count and nesting depth in reports.\n- Produce explainable findings and a heuristic risk score.
 - Export structured JSON reports.
 
 ## Safety and privacy
@@ -41,7 +41,7 @@ cs-mailsleuth suspicious-message.eml --output analysis.json
 
 ## Analysis limits
 
-- Maximum input size: 25 MiB.
+- Maximum input size: 25 MiB.\n- MIME traversal is bounded to 500 parts and attachment inventory to 100 attachments.
 - The tool reports observable indicators, not a definitive phishing verdict.
 - URL extraction is static; URLs are never fetched.
 - Attachment hashes identify content but do not establish whether a file is malicious.
