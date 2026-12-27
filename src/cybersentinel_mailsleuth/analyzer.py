@@ -1,12 +1,12 @@
 """Offline email indicator extraction and explainable triage."""
 
 import hashlib
-from itertools import islice
 import ipaddress
 import re
 from email.message import EmailMessage, Message
 from email.utils import parseaddr
 from html.parser import HTMLParser
+from itertools import islice
 from pathlib import PurePosixPath
 from urllib.parse import urlsplit
 
