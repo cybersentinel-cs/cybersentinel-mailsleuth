@@ -47,7 +47,7 @@ def test_cli_writes_normalized_integration_report(monkeypatch, tmp_path):
     source = tmp_path / "sample.eml"
     output = tmp_path / "integration.json"
     source.write_text(
-        "From: sender@example.test\\nSubject: Integration\\n\\n"
+        "From: sender@example.test\nSubject: Integration\n\n"
         "Visit https://suspicious.example.test/login"
     )
     monkeypatch.setattr(
@@ -70,7 +70,7 @@ def test_cli_writes_normalized_integration_report(monkeypatch, tmp_path):
 
 def test_cli_requires_integration_output_for_case_id(monkeypatch, tmp_path):
     source = tmp_path / "sample.eml"
-    source.write_text("From: sender@example.test\\n\\nHello")
+    source.write_text("From: sender@example.test\n\nHello")
     monkeypatch.setattr(
         "sys.argv", ["cs-mailsleuth", str(source), "--case-id", "CASE-1"]
     )
