@@ -15,7 +15,7 @@
 - Identify common defanged URL forms (`hxxp://`, `hxxps://`, `[.]`, `(.)`, and `{.}`) without opening or rewriting the reported indicator.
 - Record MIME part count and nesting depth in reports.
 - Produce explainable findings and a heuristic risk score.
-- Export structured JSON reports.
+- Export the existing native JSON report or an opt-in normalized suite integration report with `--integration-output` and an optional analyst-assigned `--case-id`.
 
 ## Safety and privacy
 
@@ -40,7 +40,12 @@ ruff check .
 ```bash
 cs-mailsleuth suspicious-message.eml
 cs-mailsleuth suspicious-message.eml --output analysis.json
+cs-mailsleuth suspicious-message.eml --integration-output case-report.json --case-id CASE-2026-001
 ```
+
+## Suite integration
+
+The `--integration-output` option exports the draft CyberSentinel report envelope (schema 1.0) while retaining the native MailSleuth report under `data`. The existing `--output` format is unchanged. Case IDs are analyst-assigned and are included only when explicitly supplied. The integration format is defined in the [suite integration contract](https://github.com/cybersentinel-cs/cybersentinel-loghunter/blob/main/docs/INTEGRATION_ARCHITECTURE.md) and [JSON Schema](https://github.com/cybersentinel-cs/cybersentinel-loghunter/blob/main/schemas/integration-report.schema.json).
 
 ## Analysis limits
 
