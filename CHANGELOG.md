@@ -5,6 +5,9 @@ All notable changes to CyberSentinel MailSleuth are documented here.
 ## [Unreleased]
 
 ### Added
+- Opt-in normalized suite integration report export with analyst-assigned case IDs; native JSON output remains backward-compatible.
+
+### Added
 - Defanged URL recognition for common hxxp schemes and bracketed-dot notation, with normalized host analysis and original indicator preservation.
 - Duplicate critical-header detection and MIME parser-defect reporting.
 - Bounded MIME tree traversal with part count, nesting depth, and truncation indicators.
