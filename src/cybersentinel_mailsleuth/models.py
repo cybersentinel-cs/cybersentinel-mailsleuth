@@ -72,5 +72,8 @@ class EmailAnalysisReport:
     version: str = "0.1.0"
 
     def to_dict(self) -> dict:
-        """Convert the report to JSON-compatible data."""
-        return asdict(self)
+        """Convert the report into the CyberSentinel common report envelope."""
+        payload = asdict(self)
+        payload["report_schema_version"] = "1.0"
+        payload["report_type"] = "email_analysis"
+        return payload
