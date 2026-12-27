@@ -3,7 +3,7 @@
 import hashlib
 import ipaddress
 import re
-from email.message import EmailMessage
+from email.message import EmailMessage, Message
 from email.utils import parseaddr
 from html.parser import HTMLParser
 from pathlib import PurePosixPath
@@ -60,13 +60,22 @@ def _address_domain(value: str) -> str | None:
         return domain
 
 
-def _extract_urls(message: EmailMessage) -> list[URLIndicator]:
+def _walk_mime(message: EmailMessage) -> tuple[list[tuple[Message, int]], bool]:
+    """Walk MIME parts iteratively with a strict part-count bound."""
+    parts: list[tuple[Message, int]] = []
+    pending = [(message, 0)]
+    while pending and len(parts) < _MAX_MIME_PARTS:
+        part, depth = pending.pop()
+        parts.append((part, depth))
+        if part.is_multipart():
+            children = list(part.iter_parts())
+            pending.extend((child, depth + 1) for child in reversed(children))
+    return parts, bool(pending)
+
+
+def _extract_urls(parts: list[tuple[Message, int]]) -> list[URLIndicator]:
     found: dict[str, URLIndicator] = {}
-    part_count = 0
-    for part in message.walk():
-        part_count += 1
-        if part_count > _MAX_MIME_PARTS:
-            break
+    for part, _depth in parts:
         if part.is_multipart() or part.get_content_disposition() == "attachment":
             continue
         if part.get_content_type() not in {"text/plain", "text/html"}:
@@ -128,9 +137,9 @@ def _extract_urls(message: EmailMessage) -> list[URLIndicator]:
     return sorted(found.values(), key=lambda item: item.url)
 
 
-def _extract_attachments(message: EmailMessage) -> list[AttachmentIndicator]:
+def _extract_attachments(parts: list[tuple[Message, int]]) -> list[AttachmentIndicator]:
     attachments: list[AttachmentIndicator] = []
-    for part in message.walk():
+    for part, depth in parts:
         if len(attachments) >= _MAX_ATTACHMENTS:
             break
         if part.is_multipart():
@@ -154,6 +163,7 @@ def _extract_attachments(message: EmailMessage) -> list[AttachmentIndicator]:
                 sha256=hashlib.sha256(payload).hexdigest(),
                 extension=extension,
                 risk=risk,
+                mime_depth=depth,
             )
         )
     return attachments
@@ -182,9 +192,40 @@ def analyze_email(message: EmailMessage, source_file: str = "<memory>") -> Email
     reply_domain = _address_domain(reply_to)
     return_domain = _address_domain(return_path)
     claims = _authentication_claims(message)
-    urls = _extract_urls(message)
-    attachments = _extract_attachments(message)
+    mime_parts, mime_limit_reached = _walk_mime(message)
+    urls = _extract_urls(mime_parts)
+    attachments = _extract_attachments(mime_parts)
+    parser_defects = sorted({
+        type(defect).__name__ for part, _depth in mime_parts for defect in part.defects
+    })
+    critical_headers = ("From", "Reply-To", "Return-Path", "Subject", "Message-ID", "Date")
+    duplicate_headers = [
+        header.lower() for header in critical_headers
+        if len(message.get_all(header, [])) > 1
+    ]
     findings: list[Finding] = []
+
+    if duplicate_headers:
+        _add_finding(
+            findings, "duplicate-critical-header", "high",
+            "Duplicate message headers detected",
+            "Multiple instances were found for: " + ", ".join(duplicate_headers) + ".",
+        )
+    if parser_defects:
+        _add_finding(
+            findings, "mime-parser-defects", "medium", "MIME parsing defects detected",
+            "Parser reported: " + ", ".join(parser_defects) + ". Review the raw message structure.",
+        )
+    if mime_limit_reached:
+        _add_finding(
+            findings, "mime-part-limit-reached", "medium", "MIME part limit reached",
+            f"Analysis stopped after {_MAX_MIME_PARTS} MIME parts; results may be incomplete.",
+        )
+    if any(item.mime_depth > 1 for item in attachments):
+        _add_finding(
+            findings, "nested-attachment", "medium", "Nested MIME attachment detected",
+            "At least one attachment is nested inside another multipart message structure.",
+        )
 
     if sender_domain and reply_domain and sender_domain != reply_domain:
         _add_finding(
@@ -305,6 +346,11 @@ def analyze_email(message: EmailMessage, source_file: str = "<memory>") -> Email
         authentication_claims=claims,
         urls=urls,
         attachments=attachments,
+        mime_part_count=len(mime_parts),
+        max_mime_depth=max((depth for _part, depth in mime_parts), default=0),
+        mime_part_limit_reached=mime_limit_reached,
+        parser_defects=parser_defects,
+        duplicate_headers=duplicate_headers,
         findings=findings,
         risk_score=score,
         risk_level=level,
