@@ -9,6 +9,10 @@ MailSleuth is an offline parser and triage aid.
 - No remote reputation service is contacted.
 - No external resources referenced by HTML are loaded.
 
+## MIME structure handling
+
+MIME traversal is limited to 500 parts and attachment inventory to 100 items. Reports include part count, maximum nesting depth, parser defect names, duplicate critical headers, and whether the part limit was reached. Nested attachments and duplicate critical headers are review indicators, not proof of malicious intent. A truncated report must be treated as incomplete.
+
 ## Attachment handling
 
 - Attachments are enumerated as metadata and hashed with SHA-256.
