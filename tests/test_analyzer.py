@@ -245,3 +245,12 @@ def test_detect_defanged_url_in_html_href():
     report = analyze_email(message)
     assert report.urls[0].is_defanged
     assert report.urls[0].host == "phish.example"
+
+
+def test_report_uses_common_cybersentinel_envelope():
+    report = analyze_email(make_message("From: analyst@example.test\\n\\nHello"))
+    payload = report.to_dict()
+    assert payload["report_schema_version"] == "1.0"
+    assert payload["report_type"] == "email_analysis"
+    assert payload["tool"] == "CyberSentinel MailSleuth"
+    assert payload["generated_at"]
