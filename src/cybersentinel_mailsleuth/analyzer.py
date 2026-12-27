@@ -17,7 +17,7 @@ from cybersentinel_mailsleuth.models import (
     URLIndicator,
 )
 
-_URL_PATTERN = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
+_URL_PATTERN = re.compile(r"(?:https?|hxxps?)://[^\s<>\"']+", re.IGNORECASE)
 _AUTH_PATTERN = re.compile(
     r"\b(spf|dkim|dmarc)\s*=\s*(pass|fail|softfail|neutral|none|temperror|permerror)\b",
     re.IGNORECASE,
@@ -75,6 +75,14 @@ def _walk_mime(message: EmailMessage) -> tuple[list[tuple[Message, int]], bool]:
     return parts, bool(pending)
 
 
+def _normalize_defanged_url(value: str) -> tuple[str, bool]:
+    """Normalize common defanged URL markers for parsing, without visiting them."""
+    normalized = re.sub(r"(?i)^hxxps://", "https://", value)
+    normalized = re.sub(r"(?i)^hxxp://", "http://", normalized)
+    normalized = re.sub(r"(?i)\[\.\]|\(\.\)|\{\.\}", ".", normalized)
+    return normalized, normalized != value
+
+
 def _extract_urls(parts: list[tuple[Message, int]]) -> list[URLIndicator]:
     found: dict[str, URLIndicator] = {}
     for part, _depth in parts:
@@ -106,10 +114,11 @@ def _extract_urls(parts: list[tuple[Message, int]]) -> list[URLIndicator]:
             candidates.extend(parser.links)
         for candidate in candidates:
             url = candidate.rstrip(".,;:!?)]}")
-            if not url.lower().startswith(("http://", "https://")):
+            if not url.lower().startswith(("http://", "https://", "hxxp://", "hxxps://")):
                 continue
+            normalized_url, is_defanged = _normalize_defanged_url(url)
             try:
-                parsed = urlsplit(url)
+                parsed = urlsplit(normalized_url)
                 host = parsed.hostname
                 has_ip = False
                 is_idn = False
@@ -132,6 +141,7 @@ def _extract_urls(parts: list[tuple[Message, int]]) -> list[URLIndicator]:
                     has_userinfo=parsed.username is not None or parsed.password is not None,
                     is_shortener=(host or "").lower() in _SHORTENERS,
                     is_idn=is_idn,
+                    is_defanged=is_defanged,
                 )
             except ValueError:
                 continue
@@ -292,6 +302,11 @@ def analyze_email(message: EmailMessage, source_file: str = "<memory>") -> Email
             _add_finding(
                 findings, "url-idn-host", "medium", "URL uses an internationalized domain",
                 f"The URL host {url.host} contains non-ASCII characters.",
+            )
+        if url.is_defanged:
+            _add_finding(
+                findings, "defanged-url-present", "low", "Defanged URL indicator found",
+                f"A defanged URL was found: {url.url}. It was normalized only for parsing.",
             )
         if url.is_shortener:
             _add_finding(
