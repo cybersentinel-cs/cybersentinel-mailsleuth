@@ -37,6 +37,7 @@ class AttachmentIndicator:
     sha256: str
     extension: str = ""
     risk: str = "low"
+    mime_depth: int = 0
 
 
 @dataclass
@@ -56,6 +57,11 @@ class EmailAnalysisReport:
     urls: list[URLIndicator] = field(default_factory=list)
     attachments: list[AttachmentIndicator] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
+    mime_part_count: int = 0
+    max_mime_depth: int = 0
+    mime_part_limit_reached: bool = False
+    parser_defects: list[str] = field(default_factory=list)
+    duplicate_headers: list[str] = field(default_factory=list)
     risk_score: int = 0
     risk_level: str = "low"
     generated_at: str = field(
