@@ -25,6 +25,7 @@ class URLIndicator:
     has_userinfo: bool = False
     is_shortener: bool = False
     is_idn: bool = False
+    is_defanged: bool = False
 
 
 @dataclass
