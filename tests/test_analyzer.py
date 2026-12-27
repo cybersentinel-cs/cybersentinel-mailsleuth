@@ -254,3 +254,29 @@ def test_report_uses_common_cybersentinel_envelope():
     assert payload["report_type"] == "email_analysis"
     assert payload["tool"] == "CyberSentinel MailSleuth"
     assert payload["generated_at"]
+
+
+def test_integration_report_normalizes_findings_and_observables():
+    report = analyze_email(
+        make_message(
+            "From: sender@example.test\\nSubject: Review\\n\\n"
+            "Visit https://suspicious.example.test/login"
+        )
+    )
+    payload = report.to_integration_dict(case_id="CASE-42")
+    assert payload["schema_version"] == "1.0"
+    assert payload["case_id"] == "CASE-42"
+    assert payload["findings"]
+    assert all(
+        {"rule_id", "title", "description", "severity"} <= finding.keys()
+        for finding in payload["findings"]
+    )
+    assert {"type": "domain", "value": "suspicious.example.test"} in payload["observables"]
+
+
+def test_integration_report_rejects_invalid_case_id():
+    import pytest
+
+    report = analyze_email(make_message("From: sender@example.test\\n\\nHello"))
+    with pytest.raises(ValueError, match="Case ID"):
+        report.to_integration_dict(case_id="  ")
